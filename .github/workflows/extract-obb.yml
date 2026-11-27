@@ -1,0 +1,64 @@
+name: Extract OBB to Repository
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository with Git LFS
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 1
+
+      - name: Configure Git LFS
+        run: git lfs pull
+
+      - name: Verify OBB file
+        env:
+          OBB_PATH: original/Android/obb/com.dts.freefireth/main.2019116185.com.dts.freefireth.obb
+        run: |
+          test -f "$OBB_PATH"
+
+          echo "OBB file size:"
+          du -h "$OBB_PATH"
+
+          echo "Detected file type:"
+          file "$OBB_PATH"
+
+      - name: Remove previous extraction
+        run: rm -rf extracted-obb
+
+      - name: Extract OBB
+        env:
+          OBB_PATH: original/Android/obb/com.dts.freefireth/main.2019116185.com.dts.freefireth.obb
+        run: |
+          mkdir -p extracted-obb
+          unzip -o "$OBB_PATH" -d extracted-obb
+          echo "Extracted files:"
+          du -sh extracted-obb
+          find extracted-obb -type f | head -n 50
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Commit extracted files
+        run: |
+          git add extracted-obb
+          git diff --cached --stat
+
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan untuk di-commit."
+            exit 0
+          fi
+
+          git commit -m "Extract main.2019116185.com.dts.freefireth.obb"
+          git push
