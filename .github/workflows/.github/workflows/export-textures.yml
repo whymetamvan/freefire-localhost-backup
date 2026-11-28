@@ -1,0 +1,177 @@
+name: Export Unity Textures
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_textures:
+        description: "Jumlah maksimum tekstur (0 = semua)"
+        required: true
+        default: "500"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository with Git LFS
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 1
+
+      - name: Download LFS objects
+        run: git lfs pull
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install UnityPy
+        run: pip install --upgrade UnityPy Pillow
+
+      - name: Export Unity Texture2D assets
+        env:
+          MAX_TEXTURES: ${{ inputs.max_textures }}
+        run: |
+          mkdir -p exported-textures
+          cat > export_textures.py <<'PY'
+          from pathlib import Path
+          import json
+          import os
+          import re
+          import UnityPy
+
+          source = Path("extracted-obb/assets/bin/Data")
+          output = Path("exported-textures")
+          output.mkdir(exist_ok=True)
+
+          if not source.is_dir():
+              raise SystemExit(f"Sumber tidak ditemukan: {source}")
+
+          try:
+              limit = int(os.getenv("MAX_TEXTURES", "500"))
+          except ValueError:
+              limit = 500
+
+          report = {
+              "exported_count": 0,
+              "textures": [],
+              "errors": [],
+          }
+
+          files = [
+              path for path in source.rglob("*")
+              if path.is_file()
+              and not path.name.endswith(".resource")
+          ]
+
+          print(f"Memindai {len(files)} file dari {source}")
+
+          for file in files:
+              if limit > 0 and report["exported_count"] >= limit:
+                  break
+
+              try:
+                  env = UnityPy.load(str(file))
+
+                  for obj in env.objects:
+                      if obj.type.name != "Texture2D":
+                          continue
+
+                      if limit > 0 and report["exported_count"] >= limit:
+                          break
+
+                      try:
+                          texture = obj.read()
+                          image = texture.image
+
+                          if image is None:
+                              continue
+
+                          texture_name = getattr(texture, "name", "") or "unnamed"
+                          safe_name = re.sub(
+                              r"[^A-Za-z0-9._-]+",
+                              "_",
+                              texture_name,
+                          )[:120]
+
+                          index = report["exported_count"]
+                          filename = f"{index:06d}_{safe_name}.png"
+                          image_path = output / filename
+                          image.save(image_path)
+
+                          report["textures"].append({
+                              "name": texture_name,
+                              "source": str(file),
+                              "path": str(image_path),
+                              "width": image.width,
+                              "height": image.height,
+                          })
+
+                          report["exported_count"] += 1
+                          print(
+                              f"Exported {image_path} "
+                              f"({image.width}x{image.height})"
+                          )
+
+                      except Exception as error:
+                          report["errors"].append({
+                              "file": str(file),
+                              "object_type": "Texture2D",
+                              "error": str(error)[:500],
+                          })
+
+              except Exception as error:
+                  report["errors"].append({
+                      "file": str(file),
+                      "error": str(error)[:500],
+                  })
+
+          report_path = Path("texture-export-report.json")
+          report_path.write_text(
+              json.dumps(report, indent=2, ensure_ascii=False),
+              encoding="utf-8",
+          )
+
+          print(
+              f"Selesai: {report['exported_count']} texture diekspor "
+              f"dengan {len(report['errors'])} error."
+          )
+          PY
+
+          python export_textures.py
+          du -sh exported-textures
+          head -n 40 texture-export-report.json
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Commit exported textures
+        run: |
+          git add exported-textures texture-export-report.json
+
+          if git diff --cached --quiet; then
+            echo "Tidak ada hasil baru untuk di-commit."
+            exit 0
+          fi
+
+          git commit -m "Export Unity textures"
+          git push
+
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: exported-textures
+          path: |
+            exported-textures/
+            texture-export-report.json
+          if-no-files-found: warn
+          retention-days: 7
