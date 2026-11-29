@@ -1,0 +1,82 @@
+[
+  {
+    "apk": "com.dts.freefireth.apk",
+    "sha256": "440e5a3139ad6f5fcc220f7b9c3b519b816680ff8abb5ad19a3569943cf3c3b1",
+    "size": 71871234,
+    "jadx": {
+      "success": false,
+      "output": "reports/android/jadx/com.dts.freefireth"
+    },
+    "apktool": {
+      "success": true,
+      "output": "reports/android/apktool/com.dts.freefireth"
+    },
+    "manifest": {
+      "exists": true,
+      "path": "reports/android/apktool/com.dts.freefireth/AndroidManifest.xml"
+    },
+    "dex_files": [
+      "classes.dex"
+    ]
+  },
+  {
+    "apk": "com.dts.freefireth.apk",
+    "sha256": "24a982ae1827b70879da78bf9d5e12419ba8df9f63b17ae702c7e63647259ea6",
+    "size": 72047299,
+    "jadx": {
+      "success": false,
+      "output": "reports/android/jadx/com.dts.freefireth"
+    },
+    "apktool": {
+      "success": true,
+      "output": "reports/android/apktool/com.dts.freefireth"
+    },
+    "manifest": {
+      "exists": true,
+      "path": "reports/android/apktool/com.dts.freefireth/AndroidManifest.xml"
+    },
+    "dex_files": [
+      "classes.dex"
+    ]
+  },
+  {
+    "apk": "com.dts.freefireth.apk",
+    "sha256": "24a982ae1827b70879da78bf9d5e12419ba8df9f63b17ae702c7e63647259ea6",
+    "size": 72047299,
+    "jadx": {
+      "success": false,
+      "output": "reports/android/jadx/com.dts.freefireth"
+    },
+    "apktool": {
+      "success": true,
+      "output": "reports/android/apktool/com.dts.freefireth"
+    },
+    "manifest": {
+      "exists": true,
+      "path": "reports/android/apktool/com.dts.freefireth/AndroidManifest.xml"
+    },
+    "dex_files": [
+      "classes.dex"
+    ]
+  },
+  {
+    "apk": "com.dtd.freefireth.apk",
+    "sha256": "23e8f93e6b323ad355d2c544e4b228026771339798fd08be99b63923bf14be05",
+    "size": 72047304,
+    "jadx": {
+      "success": false,
+      "output": "reports/android/jadx/com.dtd.freefireth"
+    },
+    "apktool": {
+      "success": true,
+      "output": "reports/android/apktool/com.dtd.freefireth"
+    },
+    "manifest": {
+      "exists": true,
+      "path": "reports/android/apktool/com.dtd.freefireth/AndroidManifest.xml"
+    },
+    "dex_files": [
+      "classes.dex"
+    ]
+  }
+]
