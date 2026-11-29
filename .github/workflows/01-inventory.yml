@@ -1,0 +1,139 @@
+
+name: "01 - Free Fire Research Inventory"
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "original/**"
+      - "*.xapk"
+      - ".github/workflows/01-inventory.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository with LFS
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare reports
+        run: mkdir -p reports
+
+      - name: Inventory files and checksums
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, hashlib, json
+          from pathlib import Path
+
+          roots = [
+              Path("original"),
+              Path("extracted-obb"),
+              Path("il2cpp"),
+              Path("native"),
+              Path("apktool"),
+              Path("jadx_out"),
+              Path("patched_localhost"),
+          ]
+
+          result = []
+
+          for root in roots:
+              if not root.exists():
+                  continue
+
+              for p in root.rglob("*"):
+                  if not p.is_file():
+                      continue
+
+                  size = p.stat().st_size
+                  sha = hashlib.sha256()
+
+                  with p.open("rb") as f:
+                      for chunk in iter(
+                          lambda: f.read(1024 * 1024), b""
+                      ):
+                          sha.update(chunk)
+
+                  with p.open("rb") as f:
+                      header = f.read(120)
+
+                  result.append({
+                      "path": str(p),
+                      "size": size,
+                      "sha256": sha.hexdigest(),
+                      "git_lfs_pointer": (
+                          header.startswith(
+                              b"version https://git-lfs.github.com/spec/v1"
+                          )
+                      ),
+                  })
+
+          Path("reports/inventory.json").write_text(
+              json.dumps(result, indent=2),
+              encoding="utf-8"
+          )
+
+          with open("reports/inventory.md", "w") as out:
+              out.write("# Repository Inventory\n\n")
+              out.write(f"Files identified: {len(result)}\n\n")
+              for item in result:
+                  out.write(
+                      f"- `{item['path']}` "
+                      f"({item['size']} bytes)\n"
+                  )
+
+          print("Files identified:", len(result))
+          PY
+
+      - name: List LFS objects
+        run: |
+          git lfs ls-files > reports/lfs-files.txt || true
+
+      - name: Inspect XAPK containers
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, BadZipFile
+
+          output = []
+
+          candidates = list(Path(".").glob("*.xapk"))
+          candidates += list(Path("original").glob("*.xapk"))
+
+          for path in candidates:
+              output.append(f"## {path}\n")
+
+              try:
+                  with ZipFile(path) as archive:
+                      for item in archive.infolist():
+                          output.append(
+                              f"{item.filename} ({item.file_size} bytes)"
+                          )
+              except BadZipFile:
+                  output.append("Not a valid ZIP/XAPK container")
+
+          Path("reports/xapk-contents.txt").write_text(
+              "\n".join(output),
+              encoding="utf-8"
+          )
+          PY
+
+      - name: Upload audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: freefire-inventory-report
+          path: reports/
+          retention-days: 14
