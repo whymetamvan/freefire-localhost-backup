@@ -1,4 +1,195 @@
 
+name: Free Fire DEV-BETA Research Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      analysis_mode:
+        description: "Research mode"
+        required: true
+        type: choice
+        options:
+          - existing
+          - rebuild
+        default: existing
+
+  push:
+    branches:
+      - main
+    paths:
+      - "original/**"
+      - "scripts/**"
+      - ".github/workflows/freefire-devbeta-research.yml"
+
+  schedule:
+    - cron: "0 2 * * 1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: freefire-devbeta-research
+  cancel-in-progress: false
+
+jobs:
+  research:
+    name: Analyze Free Fire Client
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      JADX: /opt/jadx/bin/jadx
+      APKTOOL: /usr/local/bin/apktool
+
+    steps:
+      # 1. Checkout
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 0
+
+      # 2. Python
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 3. Java
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # 4. System dependencies
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+
+          sudo apt-get update
+
+          sudo apt-get install -y \
+            p7zip-full \
+            unzip \
+            zip \
+            file \
+            binutils \
+            jq \
+            curl \
+            git-lfs \
+            findutils
+
+      # 5. Python packages
+      - name: Install Python packages
+        run: |
+          set -euo pipefail
+
+          python -m pip install --upgrade pip
+          pip install pyelftools requests
+
+      # 6. Git LFS
+      - name: Verify Git LFS
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git lfs install
+          git lfs pull
+
+          POINTERS=$(grep -rl \
+            "^version https://git-lfs.github.com/spec/v1" \
+            original/ 2>/dev/null || true)
+
+          if [ -n "$POINTERS" ]; then
+            echo "ERROR: Git LFS pointer files detected:"
+            echo "$POINTERS"
+            exit 1
+          fi
+
+          echo "Git LFS verification successful."
+
+      # 7. JADX
+      - name: Install JADX
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="1.5.3"
+
+          sudo mkdir -p /opt/jadx
+
+          curl -fL \
+            "https://github.com/skylot/jadx/releases/download/v${VERSION}/jadx-${VERSION}.zip" \
+            -o /tmp/jadx.zip
+
+          sudo unzip -q /tmp/jadx.zip -d /opt/jadx
+
+          sudo chmod +x /opt/jadx/bin/jadx
+
+          echo "/opt/jadx/bin" >> "$GITHUB_PATH"
+
+          /opt/jadx/bin/jadx --version
+
+      # 8. Apktool
+      - name: Install Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="2.11.1"
+
+          sudo curl -fL \
+            "https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_${VERSION}.jar" \
+            -o /usr/local/bin/apktool.jar
+
+          printf '%s\n' \
+            '#!/usr/bin/env bash' \
+            'exec java -jar /usr/local/bin/apktool.jar "$@"' \
+            | sudo tee /usr/local/bin/apktool > /dev/null
+
+          sudo chmod +x /usr/local/bin/apktool
+
+          apktool --version
+
+      # 9. Verify tools
+      - name: Verify analysis tools
+        run: |
+          set -euo pipefail
+
+          python --version
+          java -version
+          "$JADX" --version
+          "$APKTOOL" --version
+          7z i > /dev/null
+
+          echo "All tools are ready."
+
+      # 10. Prepare
+      - name: Prepare workspace
+        run: |
+          mkdir -p reports
+          mkdir -p /tmp/freefire-research
+
+      # 11. Research
+      - name: Run research pipeline
+        shell: bash
+        env:
+          ANALYSIS_MODE: ${{ inputs.analysis_mode || 'existing' }}
+        run: |
+          set -euo pipefail
+
+          echo "======================================"
+          echo " FREE FIRE DEV-BETA RESEARCH"
+          echo "======================================"
+
+          echo "Mode: $ANALYSIS_MODE"
+
+          python scripts/research_pipeline.py
+
+      # 12. Repair and validate reports
+      
       - name: Validate and Repair Reports
         shell: bash
         run: |
@@ -144,3 +335,130 @@
           PY
 
           echo "All report validations passed."
+
+
+      # 13. Security cleanup
+      - name: Clean and verify reports
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Checking reports directory..."
+
+          BLOCKED_EXTENSIONS=(
+            apk
+            xapk
+            obb
+            so
+            dex
+            dat
+            jks
+            keystore
+            pem
+            key
+            p12
+            pfx
+            bin
+            zip
+            7z
+            class
+            pyc
+            db
+            sqlite
+            sqlite3
+          )
+
+          while IFS= read -r -d '' file; do
+            filename="$(basename "$file")"
+            extension="${filename##*.}"
+            extension="${extension,,}"
+
+            blocked=false
+
+            if [[ "$filename" == ".env" || "$filename" == .env.* ]]; then
+              blocked=true
+            fi
+
+            if [[ "$filename" == "id_rsa" || "$filename" == "id_ed25519" ]]; then
+              blocked=true
+            fi
+
+            for ext in "${BLOCKED_EXTENSIONS[@]}"; do
+              if [[ "$extension" == "$ext" ]]; then
+                blocked=true
+                break
+              fi
+            done
+
+            if [ "$blocked" = true ]; then
+              echo "Removing: $file"
+              rm -f -- "$file"
+            fi
+
+          done < <(find reports -type f -print0)
+
+          echo "Checking required reports after cleanup..."
+
+          test -s reports/inventory.json
+          test -s reports/FINAL-REPORT.md
+          test -s reports/RESEARCH-SUMMARY.md
+
+          python -m json.tool reports/inventory.json > /dev/null
+
+          echo "Security check passed."
+
+      # 14. Upload artifact
+      - name: Upload research reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: freefire-devbeta-research-reports
+          path: reports/
+          if-no-files-found: error
+          retention-days: 30
+
+      # 15. Commit reports
+      - name: Commit reports
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add reports/
+
+          if git diff --cached --quiet; then
+            echo "No report changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Update Free Fire DEV-BETA research reports"
+
+          git push origin HEAD:${GITHUB_REF_NAME}
+
+      # 16. Compact workflow summary
+      - name: Workflow summary
+        if: always()
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "# Free Fire DEV-BETA Research"
+            echo ""
+            echo "- Repository: $GITHUB_REPOSITORY"
+            echo "- Branch: $GITHUB_REF_NAME"
+            echo "- Run: $GITHUB_RUN_NUMBER"
+            echo "- Status: $JOB_STATUS"
+            echo ""
+            echo "## Reports"
+
+            if [ -d reports ]; then
+              echo "- Total files: $(find reports -type f | wc -l)"
+              echo "- Inventory: $([ -s reports/inventory.json ] && echo available || echo missing)"
+              echo "- Final report: $([ -s reports/FINAL-REPORT.md ] && echo available || echo missing)"
+              echo "- Research summary: $([ -s reports/RESEARCH-SUMMARY.md ] && echo available || echo missing)"
+            else
+              echo "Reports directory not found."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
