@@ -10,22 +10,22 @@
 
           INVENTORY_VALID=false
 
-          # 1. Check existing inventory.json
+          # Check existing inventory.json
           if [ -s "reports/inventory.json" ]; then
             if python -m json.tool reports/inventory.json > /dev/null 2>&1; then
               echo "Valid inventory.json found."
               INVENTORY_VALID=true
             else
-              echo "WARNING: inventory.json is invalid."
+              echo "WARNING: Invalid inventory.json."
               cp reports/inventory.json /tmp/inventory-invalid-backup.txt
             fi
           else
             echo "WARNING: inventory.json is missing or empty."
           fi
 
-          # 2. Generate fallback inventory if invalid or missing
+          # Repair invalid or missing inventory
           if [ "$INVENTORY_VALID" = false ]; then
-            echo "Generating repository fallback inventory..."
+            echo "Generating fallback inventory..."
 
             python - <<'PY'
           import os
@@ -42,7 +42,7 @@
               ".pytest_cache",
               ".venv",
               "venv",
-              "node_modules",
+              "node_modules"
           }
 
           files = []
@@ -57,8 +57,8 @@
                   continue
 
               dirs[:] = [
-                  d for d in dirs
-                  if d not in excluded_dirs
+                  directory for directory in dirs
+                  if directory not in excluded_dirs
               ]
 
               for filename in filenames:
@@ -77,7 +77,7 @@
                       "path": relative_path,
                       "name": filename,
                       "extension": extension,
-                      "size_bytes": size,
+                      "size_bytes": size
                   })
 
           inventory = {
@@ -89,9 +89,9 @@
               "files": files,
               "note": (
                   "Repository fallback inventory only. "
-                  "This is not a replacement for detailed APK, "
-                  "DEX, IL2CPP, native library, or OBB analysis."
-              ),
+                  "Not a replacement for detailed APK, DEX, "
+                  "IL2CPP, native library, or OBB analysis."
+              )
           }
 
           output = root / "reports" / "inventory.json"
@@ -107,28 +107,25 @@
           PY
           fi
 
-          # 3. Validate inventory JSON
+          # Validate inventory JSON
           echo "Validating inventory.json..."
-
           python -m json.tool reports/inventory.json > /dev/null
 
-          # 4. Check required reports
-          REQUIRED_FILES=(
-            "reports/inventory.json"
-            "reports/FINAL-REPORT.md"
+          # Check required report files
+          for file in \
+            "reports/inventory.json" \
+            "reports/FINAL-REPORT.md" \
             "reports/RESEARCH-SUMMARY.md"
-          )
-
-          for file in "${REQUIRED_FILES[@]}"; do
+          do
             if [ ! -s "$file" ]; then
-              echo "ERROR: Required report missing or empty: $file"
+              echo "ERROR: Missing or empty report: $file"
               exit 1
             fi
 
             echo "OK: $file"
           done
 
-          # 5. Final JSON validation
+          # Final validation
           python - <<'PY'
           import json
           from pathlib import Path
@@ -139,7 +136,7 @@
               data = json.load(file)
 
           if not isinstance(data, dict):
-              raise ValueError("inventory.json must contain a JSON object")
+              raise ValueError("inventory.json must be a JSON object")
 
           print("JSON validation successful.")
           print("Inventory type:", data.get("inventory_type", "unknown"))
