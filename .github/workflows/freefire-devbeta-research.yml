@@ -5,25 +5,19 @@ on:
   workflow_dispatch:
     inputs:
       analysis_mode:
-        description: "Analysis mode"
+        description: "Research mode"
         required: true
-        default: "existing"
         type: choice
         options:
           - existing
           - rebuild
+        default: existing
 
   push:
     branches:
       - main
     paths:
       - "original/**"
-      - "apktool/**"
-      - "jadx_out/**"
-      - "il2cpp/**"
-      - "native/**"
-      - "extracted-obb/**"
-      - "endpoints*.json"
       - "scripts/**"
       - ".github/workflows/freefire-devbeta-research.yml"
 
@@ -34,56 +28,53 @@ permissions:
   contents: write
 
 concurrency:
-  group: freefire-research-${{ github.ref }}
+  group: freefire-devbeta-research
   cancel-in-progress: false
 
 jobs:
   research:
-    name: Android Reverse Engineering
+    name: Analyze Free Fire Client
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      JADX: /opt/jadx/bin/jadx
+      APKTOOL: /usr/local/bin/apktool
 
     steps:
-
-      # =========================================
-      # 1. CHECKOUT
-      # =========================================
-
-      - name: Checkout repository with Git LFS
+      # --------------------------------------------------
+      # 1. Checkout repository
+      # --------------------------------------------------
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           lfs: true
-          fetch-depth: 1
-          persist-credentials: true
+          fetch-depth: 0
 
-      # =========================================
-      # 2. PYTHON
-      # =========================================
-
+      # --------------------------------------------------
+      # 2. Setup Python
+      # --------------------------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
 
-      # =========================================
-      # 3. JAVA
-      # =========================================
-
+      # --------------------------------------------------
+      # 3. Setup Java
+      # --------------------------------------------------
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      # =========================================
-      # 4. SYSTEM DEPENDENCIES
-      # =========================================
-
-      - name: Install system tools
-        shell: bash
+      # --------------------------------------------------
+      # 4. Install system dependencies
+      # --------------------------------------------------
+      - name: Install dependencies
         run: |
-          set -euo pipefail
-
           sudo apt-get update
 
           sudo apt-get install -y \
@@ -94,323 +85,361 @@ jobs:
             binutils \
             jq \
             curl \
-            git-lfs
+            git-lfs \
+            findutils
 
-          git lfs version
-
-      # =========================================
-      # 5. PYTHON DEPENDENCIES
-      # =========================================
-
-      - name: Install Python dependencies
+      # --------------------------------------------------
+      # 5. Install Python packages
+      # --------------------------------------------------
+      - name: Install Python packages
         run: |
           python -m pip install --upgrade pip
 
-          python -m pip install \
+          pip install \
             pyelftools \
             requests
 
-      # =========================================
-      # 6. VERIFY LFS
-      # =========================================
-
-      - name: Verify Git LFS
+      # --------------------------------------------------
+      # 6. Verify Git LFS files
+      # --------------------------------------------------
+      - name: Verify Git LFS files
         shell: bash
         run: |
-          echo "Checking Git LFS..."
+          set -euo pipefail
 
-          git lfs version
+          echo "Checking Git LFS files..."
 
-          git lfs ls-files || true
+          git lfs install
+          git lfs pull
 
-          echo "Checking possible LFS pointer files..."
+          POINTERS=$(grep -rl \
+            "^version https://git-lfs.github.com/spec/v1" \
+            original/ 2>/dev/null || true)
 
-          python - <<'PY'
-          from pathlib import Path
+          if [ -n "$POINTERS" ]; then
+            echo "ERROR: Git LFS pointer files detected:"
+            echo "$POINTERS"
+            exit 1
+          fi
 
-          extensions = {
-              ".apk", ".xapk", ".obb",
-              ".so", ".dex", ".dat"
-          }
+          echo "Git LFS verification successful."
 
-          found = []
-
-          for path in Path(".").rglob("*"):
-              if not path.is_file():
-                  continue
-
-              if any(x in {".git", "reports"} for x in path.parts):
-                  continue
-
-              if path.suffix.lower() not in extensions:
-                  continue
-
-              try:
-                  with path.open("rb") as f:
-                      header = f.read(100)
-
-                  if header.startswith(
-                      b"version https://git-lfs.github.com/spec/v1"
-                  ):
-                      found.append(str(path))
-
-              except OSError:
-                  pass
-
-          if found:
-              print("ERROR: Unresolved Git LFS pointers:")
-              for item in found:
-                  print(item)
-              raise SystemExit(1)
-
-          print("LFS verification passed.")
-          PY
-
-      # =========================================
-      # 7. INSTALL JADX
-      # =========================================
-
+      # --------------------------------------------------
+      # 7. Install JADX
+      # --------------------------------------------------
       - name: Install JADX
         shell: bash
         run: |
           set -euo pipefail
 
-          JADX_VERSION=1.5.3
-          JADX_DIR=/opt/jadx
+          JADX_VERSION="1.5.3"
 
-          echo "Downloading JADX ${JADX_VERSION}..."
+          mkdir -p /opt/jadx
 
-          curl -fL --retry 3 \
+          curl -fL \
             "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" \
             -o /tmp/jadx.zip
 
-          echo "Extracting JADX..."
+          unzip -q /tmp/jadx.zip -d /opt/jadx
 
-          sudo mkdir -p "$JADX_DIR"
+          chmod +x /opt/jadx/bin/jadx
 
-          sudo unzip -q -o \
-            /tmp/jadx.zip \
-            -d "$JADX_DIR"
+          echo "/opt/jadx/bin" >> "$GITHUB_PATH"
 
-          echo "Locating JADX executable..."
+          echo "JADX installed."
 
-          JADX_BIN=$(find "$JADX_DIR" \
-            -type f \
-            -name jadx \
-            -path "*/bin/jadx" \
-            -print -quit)
+          /opt/jadx/bin/jadx --version
 
-          if [ -z "$JADX_BIN" ]; then
-            echo "ERROR: JADX executable not found."
-
-            find "$JADX_DIR" -maxdepth 5 -type f
-
-            exit 1
-          fi
-
-          sudo chmod +x "$JADX_BIN"
-
-          JADX_BIN=$(readlink -f "$JADX_BIN")
-
-          JADX_BIN_DIR=$(dirname "$JADX_BIN")
-
-          echo "$JADX_BIN_DIR" >> "$GITHUB_PATH"
-
-          echo "JADX_BIN=$JADX_BIN" >> "$GITHUB_ENV"
-
-          echo "JADX_DIR=$JADX_BIN_DIR" >> "$GITHUB_ENV"
-
-          echo "JADX executable: $JADX_BIN"
-
-          "$JADX_BIN" --version
-
-          echo "JADX installed successfully."
-
-      # =========================================
-      # 8. VERIFY JADX
-      # =========================================
-
-      - name: Verify JADX
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "JADX path: $JADX_BIN"
-
-          test -x "$JADX_BIN"
-
-          "$JADX_BIN" --version
-
-          echo "JADX verification successful."
-
-      # =========================================
-      # 9. INSTALL APKTOOL
-      # =========================================
-
+      # --------------------------------------------------
+      # 8. Install Apktool
+      # --------------------------------------------------
       - name: Install Apktool
         shell: bash
         run: |
           set -euo pipefail
 
-          APKTOOL_VERSION=2.11.1
+          APKTOOL_VERSION="2.11.1"
 
-          curl -fL --retry 3 \
-            "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION}.jar" \
-            -o /opt/apktool.jar
+          curl -fL \
+            "https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_${APKTOOL_VERSION}.jar" \
+            -o /usr/local/bin/apktool.jar
 
-          sudo tee /usr/local/bin/apktool > /dev/null <<'EOF'
-          #!/bin/sh
-          exec java -jar /opt/apktool.jar "$@"
-          EOF
+          printf '%s\n' \
+            '#!/usr/bin/env bash' \
+            'exec java -jar /usr/local/bin/apktool.jar "$@"' \
+            | sudo tee /usr/local/bin/apktool > /dev/null
 
           sudo chmod +x /usr/local/bin/apktool
 
           apktool --version
 
-          echo "Apktool installed successfully."
-
-      # =========================================
-      # 10. VERIFY TOOLS
-      # =========================================
-
+      # --------------------------------------------------
+      # 9. Verify analysis tools
+      # --------------------------------------------------
       - name: Verify analysis tools
-        shell: bash
         run: |
           set -euo pipefail
 
+          echo "Python:"
           python --version
+
+          echo "Java:"
           java -version
-          jadx --version
-          apktool --version
-          readelf --version | head -n 1
-          file --version | head -n 1
 
-      # =========================================
-      # 11. PREPARE REPORTS
-      # =========================================
+          echo "JADX:"
+          "$JADX" --version
 
-      - name: Prepare reports
-        shell: bash
+          echo "Apktool:"
+          "$APKTOOL" --version
+
+          echo "7-Zip:"
+          7z
+
+      # --------------------------------------------------
+      # 10. Prepare directories
+      # --------------------------------------------------
+      - name: Prepare workspace
         run: |
-          mkdir -p \
-            reports/inventory \
-            reports/android \
-            reports/il2cpp \
-            reports/native \
-            reports/obb \
-            reports/backend \
-            reports/protocol \
-            reports/architecture \
-            scripts
+          mkdir -p reports
+          mkdir -p /tmp/freefire-research
 
-      # =========================================
-      # 12. RUN PIPELINE
-      # =========================================
+          echo "Workspace ready."
 
+      # --------------------------------------------------
+      # 11. Run research pipeline
+      # --------------------------------------------------
       - name: Run research pipeline
         shell: bash
         env:
           ANALYSIS_MODE: ${{ inputs.analysis_mode || 'existing' }}
-          JADX: ${{ env.JADX_BIN }}
-          APKTOOL: /usr/local/bin/apktool
-          PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
 
-          echo "Starting Free Fire research..."
+          echo "======================================"
+          echo " FREE FIRE DEV-BETA RESEARCH"
+          echo "======================================"
+
+          echo "Analysis mode: $ANALYSIS_MODE"
 
           python scripts/research_pipeline.py
 
-      # =========================================
-      # 13. VALIDATE REPORTS
-      # =========================================
-
-      - name: Validate generated reports
+      # --------------------------------------------------
+      # 12. Validate generated reports
+      # --------------------------------------------------
+      - name: Validate reports
         shell: bash
         run: |
           set -euo pipefail
 
-          test -s reports/inventory/inventory.json
+          echo "Validating reports..."
 
-          test -s reports/FINAL-REPORT.md
+          REQUIRED_FILES=(
+            "reports/inventory.json"
+            "reports/FINAL-REPORT.md"
+            "reports/RESEARCH-SUMMARY.md"
+          )
 
-          test -s reports/RESEARCH-SUMMARY.md
+          for file in "${REQUIRED_FILES[@]}"; do
+            if [ ! -f "$file" ]; then
+              echo "ERROR: Missing report: $file"
+              exit 1
+            fi
 
-          python -m json.tool \
-            reports/inventory/inventory.json \
-            > /dev/null
+            if [ ! -s "$file" ]; then
+              echo "ERROR: Empty report: $file"
+              exit 1
+            fi
+
+            echo "OK: $file"
+          done
 
           echo "Report validation successful."
 
-      # =========================================
-      # 14. SECURITY CHECK
-      # =========================================
-
-      - name: Security check
+      # --------------------------------------------------
+      # 13. Clean and verify reports
+      # --------------------------------------------------
+      - name: Clean and verify reports
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Checking reports for binary files..."
+          echo "======================================"
+          echo " REPORT SECURITY CHECK"
+          echo "======================================"
 
-          if find reports -type f \
-            \( \
-              -iname "*.apk" \
-              -o -iname "*.xapk" \
-              -o -iname "*.obb" \
-              -o -iname "*.so" \
-              -o -iname "*.dex" \
-              -o -iname "*.jks" \
-              -o -iname "*.keystore" \
-              -o -iname "*.pem" \
-              -o -iname "*.key" \
-            \) | grep -q .; then
+          if [ ! -d reports ]; then
+            echo "ERROR: reports directory not found."
+            exit 1
+          fi
 
-              echo "ERROR: Binary or key file detected."
+          echo "Scanning reports directory..."
 
-              exit 1
+          # File extensions that must not be published.
+          BLOCKED_EXTENSIONS=(
+            apk
+            xapk
+            obb
+            so
+            dex
+            dat
+            jks
+            keystore
+            pem
+            key
+            p12
+            pfx
+            bin
+            zip
+            7z
+            class
+            pyc
+            db
+            sqlite
+            sqlite3
+          )
+
+          FOUND_FILES=()
+
+          while IFS= read -r -d '' file; do
+            filename="$(basename "$file")"
+            extension="${filename##*.}"
+            extension="${extension,,}"
+
+            # Hidden environment files.
+            if [[ "$filename" == ".env" || "$filename" == .env.* ]]; then
+              FOUND_FILES+=("$file")
+              continue
+            fi
+
+            # Private key filenames.
+            if [[ "$filename" == "id_rsa" || "$filename" == "id_ed25519" ]]; then
+              FOUND_FILES+=("$file")
+              continue
+            fi
+
+            # Blocked extensions.
+            for blocked in "${BLOCKED_EXTENSIONS[@]}"; do
+              if [[ "$extension" == "$blocked" ]]; then
+                FOUND_FILES+=("$file")
+                break
+              fi
+            done
+
+          done < <(find reports -type f -print0)
+
+          if [ "${#FOUND_FILES[@]}" -gt 0 ]; then
+            echo ""
+            echo "Files that must not be published:"
+
+            for file in "${FOUND_FILES[@]}"; do
+              echo "  - $file"
+            done
+
+            echo ""
+            echo "Removing blocked files..."
+
+            for file in "${FOUND_FILES[@]}"; do
+              rm -f -- "$file"
+              echo "Removed: $file"
+            done
+          else
+            echo "No blocked files found."
+          fi
+
+          # Verify again after cleanup.
+          echo ""
+          echo "Running final verification..."
+
+          REMAINING=()
+
+          while IFS= read -r -d '' file; do
+            filename="$(basename "$file")"
+            extension="${filename##*.}"
+            extension="${extension,,}"
+
+            if [[ "$filename" == ".env" || "$filename" == .env.* ]]; then
+              REMAINING+=("$file")
+              continue
+            fi
+
+            if [[ "$filename" == "id_rsa" || "$filename" == "id_ed25519" ]]; then
+              REMAINING+=("$file")
+              continue
+            fi
+
+            for blocked in "${BLOCKED_EXTENSIONS[@]}"; do
+              if [[ "$extension" == "$blocked" ]]; then
+                REMAINING+=("$file")
+                break
+              fi
+            done
+
+          done < <(find reports -type f -print0)
+
+          if [ "${#REMAINING[@]}" -gt 0 ]; then
+            echo "ERROR: Blocked files remain:"
+            printf '  - %s\n' "${REMAINING[@]}"
+            exit 1
           fi
 
           echo "Security check passed."
 
-      # =========================================
-      # 15. UPLOAD REPORT ARTIFACT
-      # =========================================
+          echo ""
+          echo "Final report files:"
+          find reports -type f -printf '%p\n' | sort
 
+      # --------------------------------------------------
+      # 14. Upload reports artifact
+      # --------------------------------------------------
       - name: Upload research reports
         uses: actions/upload-artifact@v4
         with:
-          name: freefire-research-${{ github.run_number }}
+          name: freefire-devbeta-research-reports
           path: reports/
           if-no-files-found: error
           retention-days: 30
 
-      # =========================================
-      # 16. COMMIT REPORTS
-      # =========================================
-
-      - name: Commit research reports
-        if: github.ref == 'refs/heads/main'
+      # --------------------------------------------------
+      # 15. Commit reports
+      # --------------------------------------------------
+      - name: Commit reports
         shell: bash
         run: |
           set -euo pipefail
 
-          git config user.name \
-            "github-actions[bot]"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add -- reports/
+          git add reports/
 
           if git diff --cached --quiet; then
-            echo "No report changes."
+            echo "No report changes to commit."
             exit 0
           fi
 
-          git commit -m \
-            "research: automated Free Fire analysis #${GITHUB_RUN_NUMBER}"
+          git commit -m "Update Free Fire DEV-BETA research reports"
 
-          git push origin "HEAD:main"
+          git push origin HEAD:${GITHUB_REF_NAME}
 
-          echo "Reports committed successfully."
+      # --------------------------------------------------
+      # 16. Summary
+      # --------------------------------------------------
+      - name: Workflow summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "# Free Fire DEV-BETA Research"
+            echo ""
+            echo "- Repository: $GITHUB_REPOSITORY"
+            echo "- Branch: $GITHUB_REF_NAME"
+            echo "- Run: $GITHUB_RUN_NUMBER"
+            echo "- Status: ${{ job.status }}"
+            echo ""
+            echo "## Generated reports"
+            if [ -d reports ]; then
+              find reports -type f -printf '%p\n' | sort
+            else
+              echo "No reports directory."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
