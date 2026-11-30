@@ -64,7 +64,7 @@ public final class bq extends bu {
         return sharedPreferences.getBoolean("sentRegisterRequestToAF", false);
     }
 
-    public void AFInAppEventType(String str) throws PackageManager.NameNotFoundException {
+    public void AFInAppEventType(String str) {
         Application application = this.valueOf;
         final ai aiVarValueOf = ai.valueOf();
         if (aiVarValueOf.AFInAppEventType()) {

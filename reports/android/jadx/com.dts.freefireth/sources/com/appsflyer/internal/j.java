@@ -2,7 +2,6 @@ package com.appsflyer.internal;
 
 import android.app.Application;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import com.appsflyer.AppsFlyerProperties;
 import com.appsflyer.attribution.AppsFlyerRequestListener;
@@ -40,7 +39,7 @@ public abstract class j {
         }
     }
 
-    protected final String AFInAppEventParameterName(String str) throws PackageManager.NameNotFoundException {
+    protected final String AFInAppEventParameterName(String str) {
         String strValueOf = ai.valueOf().valueOf(this.valueOf);
         return strValueOf != null ? Uri.parse(str).buildUpon().appendQueryParameter(AppsFlyerProperties.CHANNEL, strValueOf).build().toString() : str;
     }
