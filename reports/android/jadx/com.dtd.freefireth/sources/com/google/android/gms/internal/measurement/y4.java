@@ -60,7 +60,7 @@ public final class y4 extends v8<z4, y4> implements ea {
             s();
             this.c = false;
         }
-        ((z4) this.b).zza = z8.n();
+        z4.M((z4) this.b);
         return this;
     }
 
@@ -78,7 +78,7 @@ public final class y4 extends v8<z4, y4> implements ea {
             s();
             this.c = false;
         }
-        ((z4) this.b).zze = z8.n();
+        z4.P((z4) this.b);
         return this;
     }
 }

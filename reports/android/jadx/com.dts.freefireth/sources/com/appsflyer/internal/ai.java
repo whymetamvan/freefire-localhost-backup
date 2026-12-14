@@ -173,7 +173,7 @@ public final class ai extends AppsFlyerLib {
         }
 
         @Override // java.lang.Runnable
-        public final void run() {
+        public final void run() throws PackageManager.NameNotFoundException {
             ai.values(ai.this, this.AFInAppEventType);
         }
     }
@@ -1037,7 +1037,7 @@ public final class ai extends AppsFlyerLib {
         return AppsFlyerProperties.getInstance().getString(str);
     }
 
-    private static String valueOf(String str, PackageManager packageManager, String str2) {
+    private static String valueOf(String str, PackageManager packageManager, String str2) throws PackageManager.NameNotFoundException {
         Object obj;
         try {
             Bundle bundle = ((PackageItemInfo) packageManager.getApplicationInfo(str2, 128)).metaData;
@@ -1176,7 +1176,7 @@ public final class ai extends AppsFlyerLib {
         editorEdit.apply();
     }
 
-    static /* synthetic */ void values(ai aiVar, j jVar) {
+    static /* synthetic */ void values(ai aiVar, j jVar) throws PackageManager.NameNotFoundException {
         ScheduledExecutorService scheduledExecutorServiceAFInAppEventType;
         Application application = jVar.valueOf;
         String str = jVar.AFLogger$LogLevel;
@@ -1514,7 +1514,7 @@ public final class ai extends AppsFlyerLib {
             });
             Runnable runnable = new Runnable() { // from class: com.appsflyer.internal.ai.3
                 @Override // java.lang.Runnable
-                public final void run() {
+                public final void run() throws PackageManager.NameNotFoundException {
                     SharedPreferences sharedPreferencesValues = ai.values(ai.this.setAndroidIdData);
                     int iAFInAppEventParameterName = ai.AFInAppEventParameterName(sharedPreferencesValues, "appsFlyerCount", false);
                     boolean z = sharedPreferencesValues.getBoolean(AppsFlyerProperties.NEW_REFERRER_SENT, false);
@@ -2375,7 +2375,7 @@ public final class ai extends AppsFlyerLib {
         new Thread(new z(applicationContext, string, str, str2, str3, str4, str5, map)).start();
     }
 
-    public final String valueOf(Context context) {
+    public final String valueOf(Context context) throws PackageManager.NameNotFoundException {
         String string = AppsFlyerProperties.getInstance().getString(AppsFlyerProperties.CHANNEL);
         if (string == null) {
             string = context == null ? null : valueOf("CHANNEL", context.getPackageManager(), context.getPackageName());
