@@ -298,127 +298,6 @@
     }
   },
   {
-    "file": "endpoints.json",
-    "valid_json": true,
-    "structure": {
-      "keys": [
-        "counts",
-        "hosts_from_gameconfig",
-        "http_commands",
-        "related_enums",
-        "source",
-        "url_like_string_literals"
-      ],
-      "children": {
-        "source": {
-          "keys": [
-            "artifacts",
-            "package",
-            "scripting_runtime",
-            "unity",
-            "version",
-            "versionCode",
-            "xapk"
-          ],
-          "children": {
-            "xapk": {
-              "type": "str"
-            },
-            "version": {
-              "type": "str"
-            },
-            "versionCode": {
-              "type": "str"
-            },
-            "package": {
-              "type": "str"
-            },
-            "unity": {
-              "type": "str"
-            },
-            "scripting_runtime": {
-              "type": "str"
-            },
-            "artifacts": {
-              "keys": [
-                "detail_file",
-                "dump_cs",
-                "stringliteral_json"
-              ],
-              "children": {
-                "dump_cs": {
-                  "type": "str"
-                },
-                "stringliteral_json": {
-                  "type": "str"
-                },
-                "detail_file": {
-                  "type": "str"
-                }
-              }
-            }
-          }
-        },
-        "counts": {
-          "keys": [
-            "gameconfig_string_fields",
-            "http_commands",
-            "url_like_string_literals"
-          ],
-          "children": {
-            "http_commands": {
-              "type": "int"
-            },
-            "url_like_string_literals": {
-              "type": "int"
-            },
-            "gameconfig_string_fields": {
-              "type": "int"
-            }
-          }
-        },
-        "hosts_from_gameconfig": {
-          "type": "array",
-          "count": 131
-        },
-        "http_commands": {
-          "type": "array",
-          "count": 698
-        },
-        "related_enums": {
-          "keys": [
-            "EHttpDataType",
-            "HttpErrorCode",
-            "LoadingType",
-            "ThreadPriority"
-          ],
-          "children": {
-            "ThreadPriority": {
-              "type": "array",
-              "count": 5
-            },
-            "HttpErrorCode": {
-              "type": "array",
-              "count": 9
-            },
-            "EHttpDataType": {
-              "type": "array",
-              "count": 3
-            },
-            "LoadingType": {
-              "type": "array",
-              "count": 3
-            }
-          }
-        },
-        "url_like_string_literals": {
-          "type": "array",
-          "count": 138
-        }
-      }
-    }
-  },
-  {
     "file": "endpoints_all.json",
     "valid_json": true,
     "structure": {
@@ -939,6 +818,127 @@
               }
             }
           }
+        }
+      }
+    }
+  },
+  {
+    "file": "endpoints.json",
+    "valid_json": true,
+    "structure": {
+      "keys": [
+        "counts",
+        "hosts_from_gameconfig",
+        "http_commands",
+        "related_enums",
+        "source",
+        "url_like_string_literals"
+      ],
+      "children": {
+        "source": {
+          "keys": [
+            "artifacts",
+            "package",
+            "scripting_runtime",
+            "unity",
+            "version",
+            "versionCode",
+            "xapk"
+          ],
+          "children": {
+            "xapk": {
+              "type": "str"
+            },
+            "version": {
+              "type": "str"
+            },
+            "versionCode": {
+              "type": "str"
+            },
+            "package": {
+              "type": "str"
+            },
+            "unity": {
+              "type": "str"
+            },
+            "scripting_runtime": {
+              "type": "str"
+            },
+            "artifacts": {
+              "keys": [
+                "detail_file",
+                "dump_cs",
+                "stringliteral_json"
+              ],
+              "children": {
+                "dump_cs": {
+                  "type": "str"
+                },
+                "stringliteral_json": {
+                  "type": "str"
+                },
+                "detail_file": {
+                  "type": "str"
+                }
+              }
+            }
+          }
+        },
+        "counts": {
+          "keys": [
+            "gameconfig_string_fields",
+            "http_commands",
+            "url_like_string_literals"
+          ],
+          "children": {
+            "http_commands": {
+              "type": "int"
+            },
+            "url_like_string_literals": {
+              "type": "int"
+            },
+            "gameconfig_string_fields": {
+              "type": "int"
+            }
+          }
+        },
+        "hosts_from_gameconfig": {
+          "type": "array",
+          "count": 131
+        },
+        "http_commands": {
+          "type": "array",
+          "count": 698
+        },
+        "related_enums": {
+          "keys": [
+            "EHttpDataType",
+            "HttpErrorCode",
+            "LoadingType",
+            "ThreadPriority"
+          ],
+          "children": {
+            "ThreadPriority": {
+              "type": "array",
+              "count": 5
+            },
+            "HttpErrorCode": {
+              "type": "array",
+              "count": 9
+            },
+            "EHttpDataType": {
+              "type": "array",
+              "count": 3
+            },
+            "LoadingType": {
+              "type": "array",
+              "count": 3
+            }
+          }
+        },
+        "url_like_string_literals": {
+          "type": "array",
+          "count": 138
         }
       }
     }

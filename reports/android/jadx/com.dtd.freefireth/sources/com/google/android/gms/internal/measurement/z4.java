@@ -35,20 +35,12 @@ public final class z4 extends z8<z4, y4> implements ea {
         l7.j(iterable, z4Var.zza);
     }
 
-    static /* synthetic */ void M(z4 z4Var) {
-        z4Var.zza = z8.n();
-    }
-
     static /* synthetic */ void N(z4 z4Var, Iterable iterable) {
         e9 e9Var = z4Var.zze;
         if (!e9Var.zza()) {
             z4Var.zze = z8.o(e9Var);
         }
         l7.j(iterable, z4Var.zze);
-    }
-
-    static /* synthetic */ void P(z4 z4Var) {
-        z4Var.zze = z8.n();
     }
 
     static /* synthetic */ void Q(z4 z4Var, Iterable iterable) {

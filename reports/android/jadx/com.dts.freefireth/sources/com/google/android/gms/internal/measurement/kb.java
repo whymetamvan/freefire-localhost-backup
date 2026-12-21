@@ -25,7 +25,7 @@ final class kb extends mb {
     @Override // com.google.android.gms.internal.measurement.mb
     public final void c(Object obj, long j2, boolean z) {
         if (nb.f1088i) {
-            nb.d(obj, j2, z ? (byte) 1 : (byte) 0);
+            nb.d(obj, j2, r5 ? (byte) 1 : (byte) 0);
         } else {
             nb.e(obj, j2, z ? (byte) 1 : (byte) 0);
         }
